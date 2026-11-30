@@ -10,20 +10,22 @@ Ported from the Python Home Assistant integration [`Tasshack/dreame-vacuum`](htt
 - **Automatic Device Discovery:** Discovers all vacuums bound to your account and creates managed child devices.
 - **Real-Time MQTT Push + Scheduled HTTP Polling:** Uses Hubitat's `interfaces.mqtt` for instant property updates, with automatic fallback to scheduled HTTP polling.
 - **Core Controls:**
-  - `start` / `on`, `pause`, `stop`, `returnToBase` / `off`, `locate`
+  - `start` / `on`, `pause`, `stop`, `returnToBase` / `off`, `locate`, `clearWarning`
+  - `runShortcut(shortcutIdOrName)` — trigger saved Dreamehome app shortcuts/routines by ID or name
   - `cleanRooms(roomIds, repeats, suctionLevel, waterVolume)` — clean one or more rooms by segment ID
   - `cleanZone(coordinates, repeats)` — zone cleaning (`x1,y1,x2,y2`)
-  - `setSuctionLevel` (`Quiet`, `Standard`, `Strong`, `Turbo`)
-  - `setWaterVolume` (`Low`, `Medium`, `High`)
-  - `setCleaningMode` (`Sweeping`, `Mopping`, `Sweeping and Mopping`, `Mopping after Sweeping`)
-  - `setWetnessLevel` (1–32 for supported models)
-  - Base station controls: `startAutoEmpty`, `startWashing`, `pauseWashing`, `startDrying`, `stopDrying`
-  - Settings & maintenance: `setDnd`, `setChildLock`, `setVolume`, `resetConsumable`
+  - `setCleanGenius` (`Off`, `Routine Cleaning`, `Deep Cleaning`) & `setCleanGeniusMode` (`Vacuum and Mop`, `Mop after Vacuum`)
+  - `setSuctionLevel` (`Quiet`, `Standard`, `Strong`, `Turbo`), `setMaxSuctionPower` (Max+)
+  - `setWaterVolume` (`Low`, `Medium`, `High`), `setWetnessLevel` (1–32)
+  - `setCleaningMode` (`Sweeping`, `Mopping`, `Sweeping and Mopping`, `Mopping after Sweeping`) & `setCleaningRoute` (`Standard`, `Intensive`, `Deep`, `Quick`)
+  - Carpet & navigation: `setCarpetCleaning`, `setCarpetBoost`, `setCleanCarpetsFirst`, `setCustomizedCleaning`, `setObstacleAvoidance`, `setResumeCleaning`
+  - Base station & mopping: `startAutoEmpty`, `startWashing`, `pauseWashing`, `startDrying`, `stopDrying`, `startDustBagDrying`, `stopDustBagDrying`, `setMopWashLevel`, `setWaterTemperature`, `setAutoDrying`, `setDryingTime`, `setAutoDustCollecting`, `setAutoEmptyFrequency`, `setAutoAddDetergent`, `setMopExtend`, `setSideReach`
+  - Settings & maintenance: `setDnd`, `setDndTime(startTime, endTime)`, `setChildLock`, `setVolume`, `resetConsumable`
 - **Telemetry & Consumables:**
-  - Battery, charging status, cleaning state/status/task status, error code & description
-  - Cleaning time, cleaned area, progress %, lifetime totals
+  - Battery, charging status, cleaning state/status/task status, error code & description, saved shortcuts list
+  - Cleaning time, cleaned area, cleaning progress %, drying progress %, lifetime totals
   - Consumable life percentages & hours (main brush, side brush, filter, sensor, mop pad, silver ion, detergent) plus Hubitat `Consumable` capability summary
-  - Base station tank/dust bag status attributes
+  - Human-readable base station tank/dust bag/detergent status attributes
 
 > **Note on Hubitat Platform Scope:** Live map rendering (`Pillow`/`numpy` camera entities) and local UDP MiIO encryption from the Home Assistant integration are omitted due to Hubitat's Groovy sandbox constraints.
 

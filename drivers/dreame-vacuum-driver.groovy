@@ -14,19 +14,18 @@ import groovy.json.JsonOutput
 import groovy.json.JsonSlurper
 import groovy.transform.Field
 
-@Field static final String DRIVER_VERSION = "1.0.2"
+@Field static final String DRIVER_VERSION = "1.1.0"
 
 // ============================================================================
 // MIoT SIID / PIID / AIID Constants (from dreame/types.py)
 // ============================================================================
 
 @Field static final List<Map> CORE_PROPERTIES = [
-    // State, Error, Battery, Charging
+    // Batch 1: Core state, battery, status, cleaning modes
     [key: "state",                  siid: 2,  piid: 1],
     [key: "error",                  siid: 2,  piid: 2],
     [key: "battery",                siid: 3,  piid: 1],
     [key: "chargingStatus",         siid: 3,  piid: 2],
-    // Status, Cleaning telemetry, Modes
     [key: "status",                 siid: 4,  piid: 1],
     [key: "cleaningTime",           siid: 4,  piid: 2],
     [key: "cleanedArea",            siid: 4,  piid: 3],
@@ -36,18 +35,31 @@ import groovy.transform.Field
     [key: "taskStatus",             siid: 4,  piid: 7],
     [key: "cleaningMode",           siid: 4,  piid: 23],
     [key: "selfWashBaseStatus",     siid: 4,  piid: 25],
-    [key: "childLock",              siid: 4,  piid: 27],
     [key: "cleaningProgress",       siid: 4,  piid: 63],
-    // DND, Volume, Totals
+    [key: "dryingProgress",         siid: 4,  piid: 64],
+
+    // Batch 2: Settings, DND, carpet, station preferences
+    [key: "resumeCleaning",         siid: 4,  piid: 11],
+    [key: "carpetBoost",            siid: 4,  piid: 12],
+    [key: "obstacleAvoidance",      siid: 4,  piid: 21],
+    [key: "customizedCleaning",     siid: 4,  piid: 26],
+    [key: "childLock",              siid: 4,  piid: 27],
+    [key: "carpetCleaning",         siid: 4,  piid: 36],
+    [key: "autoAddDetergent",       siid: 4,  piid: 37],
+    [key: "dryingTime",             siid: 4,  piid: 40],
+    [key: "mopWashLevel",           siid: 4,  piid: 46],
     [key: "dnd",                    siid: 5,  piid: 1],
+    [key: "dndStart",               siid: 5,  piid: 2],
+    [key: "dndEnd",                 siid: 5,  piid: 3],
     [key: "volume",                 siid: 7,  piid: 1],
+    [key: "autoDustCollecting",     siid: 15, piid: 1],
+    [key: "autoEmptyFrequency",     siid: 15, piid: 2],
+
+    // Batch 3: Totals, auto-empty status, consumables
     [key: "totalCleaningTime",      siid: 12, piid: 2],
     [key: "cleaningCount",          siid: 12, piid: 3],
     [key: "totalCleanedArea",       siid: 12, piid: 4],
-    // Auto-empty & Wetness
     [key: "autoEmptyStatus",        siid: 15, piid: 5],
-    [key: "wetnessLevel",           siid: 28, piid: 1],
-    // Consumables
     [key: "mainBrushTimeLeft",      siid: 9,  piid: 1],
     [key: "mainBrushLeft",          siid: 9,  piid: 2],
     [key: "sideBrushTimeLeft",      siid: 10, piid: 1],
@@ -58,12 +70,18 @@ import groovy.transform.Field
     [key: "mopPadLeft",             siid: 18, piid: 1],
     [key: "silverIonLeft",          siid: 19, piid: 2],
     [key: "detergentLeft",          siid: 20, piid: 1],
-    // Station tank / bag status & CleanGenius
+    [key: "wetnessLevel",           siid: 28, piid: 1],
+
+    // Batch 4: Station tanks, CleanGenius, water temp, bulk JSON properties
     [key: "cleanWaterTankStatus",   siid: 27, piid: 1],
     [key: "dirtyWaterTankStatus",   siid: 27, piid: 2],
     [key: "dustBagStatus",          siid: 27, piid: 3],
     [key: "detergentStatus",        siid: 27, piid: 4],
+    [key: "dustBagDryingStatus",    siid: 27, piid: 18],
+    [key: "cleanCarpetsFirst",      siid: 28, piid: 2],
     [key: "cleanGeniusMode",        siid: 28, piid: 5],
+    [key: "waterTemperature",       siid: 28, piid: 8],
+    [key: "shortcuts",              siid: 4,  piid: 48],
     [key: "autoSwitchSettings",     siid: 4,  piid: 50]
 ]
 
@@ -103,7 +121,8 @@ import groovy.transform.Field
     33 : "auto_water_draining",
     34 : "emptying",
     35 : "dust_bag_drying",
-    36 : "dust_bag_drying_paused"
+    36 : "dust_bag_drying_paused",
+    97 : "shortcut"
 ]
 
 @Field static final Map<Integer, String> STATUS_MAP = [
@@ -233,6 +252,69 @@ import groovy.transform.Field
     "Mop after Vacuum": 3
 ]
 
+@Field static final Map<Integer, String> CLEANING_ROUTE_TO_NAME = [
+    0: "Not Set",
+    1: "Standard",
+    2: "Intensive",
+    3: "Deep",
+    4: "Quick"
+]
+
+@Field static final Map<String, Integer> CLEANING_ROUTE_NAME_TO_CODE = [
+    "Standard" : 1,
+    "Intensive": 2,
+    "Deep"     : 3,
+    "Quick"    : 4
+]
+
+@Field static final Map<Integer, String> CARPET_CLEANING_TO_NAME = [
+    0: "Not Set",
+    1: "Avoidance",
+    2: "Adaptation",
+    3: "Remove Mop",
+    4: "Adaptation Without Route",
+    5: "Vacuum and Mop",
+    6: "Ignore",
+    7: "Cross"
+]
+
+@Field static final Map<String, Integer> CARPET_CLEANING_NAME_TO_CODE = [
+    "Avoidance"     : 1,
+    "Adaptation"    : 2,
+    "Remove Mop"    : 3,
+    "Vacuum and Mop": 5,
+    "Ignore"        : 6,
+    "Cross"         : 7
+]
+
+@Field static final Map<Integer, String> MOP_WASH_LEVEL_TO_NAME = [
+    0: "Water Saving",
+    1: "Daily",
+    2: "Deep"
+]
+
+@Field static final Map<String, Integer> MOP_WASH_LEVEL_NAME_TO_CODE = [
+    "Water Saving": 0,
+    "Daily"       : 1,
+    "Deep"        : 2
+]
+
+@Field static final Map<Integer, String> WATER_TEMP_TO_NAME = [
+    0: "Normal",
+    1: "Mild",
+    2: "Warm",
+    3: "Hot",
+    4: "Max"
+]
+
+@Field static final Map<String, Integer> WATER_TEMP_NAME_TO_CODE = [
+    "Normal": 0,
+    "Mild"  : 1,
+    "Warm"  : 2,
+    "Hot"   : 3,
+    "Max"   : 4
+]
+
 @Field static final Map<Integer, String> SELF_WASH_STATUS_MAP = [
     0: "idle",
     1: "washing",
@@ -249,6 +331,36 @@ import groovy.transform.Field
     1: "active",
     2: "not_performed",
     3: "returning"
+]
+
+@Field static final Map<Integer, String> DUST_BAG_DRYING_STATUS_MAP = [
+    0: "idle",
+    1: "drying",
+    2: "paused"
+]
+
+@Field static final Map<Integer, String> CLEAN_WATER_TANK_STATUS_MAP = [
+    0: "installed",
+    1: "not_installed",
+    2: "low_water",
+    3: "checking"
+]
+
+@Field static final Map<Integer, String> DIRTY_WATER_TANK_STATUS_MAP = [
+    0: "installed",
+    1: "not_installed_or_full"
+]
+
+@Field static final Map<Integer, String> DUST_BAG_STATUS_MAP = [
+    0: "installed",
+    1: "not_installed",
+    2: "check"
+]
+
+@Field static final Map<Integer, String> DETERGENT_STATUS_MAP = [
+    0: "installed",
+    1: "disabled",
+    2: "low_detergent"
 ]
 
 @Field static final Map<Integer, String> ERROR_MAP = [
@@ -296,7 +408,7 @@ import groovy.transform.Field
 
 @Field static final Set<String> ACTIVE_STATES = [
     "sweeping", "mopping", "sweeping_and_mopping", "spot_cleaning",
-    "second_cleaning", "clean_summon", "building_map"
+    "second_cleaning", "clean_summon", "building_map", "shortcut"
 ] as Set
 
 // ============================================================================
@@ -331,20 +443,48 @@ metadata {
         attribute "cleaningTime", "number"
         attribute "cleanedArea", "number"
         attribute "cleaningProgress", "number"
+        attribute "dryingProgress", "number"
         attribute "totalCleaningTime", "number"
         attribute "totalCleanedArea", "number"
         attribute "cleaningCount", "number"
 
-        // Settings & modes
+        // Shortcuts
+        attribute "shortcuts", "string"
+
+        // Cleaning & carpet settings
         attribute "suctionLevel", "string"
+        attribute "maxSuctionPower", "string"
         attribute "waterVolume", "string"
         attribute "cleaningMode", "string"
         attribute "cleanGenius", "string"
         attribute "cleanGeniusMode", "string"
+        attribute "cleaningRoute", "string"
+        attribute "carpetCleaning", "string"
+        attribute "carpetBoost", "string"
+        attribute "cleanCarpetsFirst", "string"
+        attribute "customizedCleaning", "string"
+        attribute "obstacleAvoidance", "string"
+        attribute "resumeCleaning", "string"
         attribute "wetnessLevel", "number"
+
+        // Base station & mopping settings
         attribute "selfWashBaseStatus", "string"
         attribute "autoEmptyStatus", "string"
+        attribute "dustBagDryingStatus", "string"
+        attribute "mopWashLevel", "string"
+        attribute "waterTemperature", "string"
+        attribute "autoDrying", "string"
+        attribute "dryingTime", "number"
+        attribute "autoDustCollecting", "string"
+        attribute "autoEmptyFrequency", "number"
+        attribute "autoAddDetergent", "string"
+        attribute "mopExtend", "string"
+        attribute "sideReach", "string"
+
+        // DND & device settings
         attribute "dndEnabled", "string"
+        attribute "dndStart", "string"
+        attribute "dndEnd", "string"
         attribute "childLock", "string"
         attribute "volume", "number"
 
@@ -360,20 +500,25 @@ metadata {
         attribute "silverIonLeft", "number"
         attribute "detergentLeft", "number"
 
-        // Station tanks / bag
-        attribute "cleanWaterTankStatus", "number"
-        attribute "dirtyWaterTankStatus", "number"
-        attribute "dustBagStatus", "number"
-        attribute "detergentStatus", "number"
+        // Station tanks / bag (human-readable)
+        attribute "cleanWaterTankStatus", "string"
+        attribute "dirtyWaterTankStatus", "string"
+        attribute "dustBagStatus", "string"
+        attribute "detergentStatus", "string"
 
         attribute "lastUpdated", "string"
 
-        // Commands
+        // Core commands
         command "start"
         command "pause"
         command "stop"
         command "returnToBase"
         command "locate"
+        command "clearWarning"
+
+        command "runShortcut", [
+            [name: "shortcutIdOrName*", type: "STRING", description: "Shortcut ID (e.g. 25) or name from 'shortcuts' attribute"]
+        ]
 
         command "cleanRooms", [
             [name: "roomIds*", type: "STRING", description: "Comma-separated room/segment IDs (e.g. 1,2,3)"],
@@ -387,8 +532,12 @@ metadata {
             [name: "repeats", type: "NUMBER", description: "Cleaning passes (1-3, default 1)"]
         ]
 
+        // Cleaning & carpet commands
         command "setSuctionLevel", [
             [name: "level*", type: "ENUM", constraints: ["Quiet", "Standard", "Strong", "Turbo"]]
+        ]
+        command "setMaxSuctionPower", [
+            [name: "enabled*", type: "ENUM", constraints: ["true", "false"]]
         ]
         command "setWaterVolume", [
             [name: "volume*", type: "ENUM", constraints: ["Low", "Medium", "High"]]
@@ -402,18 +551,75 @@ metadata {
         command "setCleanGeniusMode", [
             [name: "mode*", type: "ENUM", constraints: ["Vacuum and Mop", "Mop after Vacuum"]]
         ]
+        command "setCleaningRoute", [
+            [name: "route*", type: "ENUM", constraints: ["Standard", "Intensive", "Deep", "Quick"]]
+        ]
+        command "setCarpetCleaning", [
+            [name: "mode*", type: "ENUM", constraints: ["Avoidance", "Adaptation", "Remove Mop", "Vacuum and Mop", "Ignore", "Cross"]]
+        ]
+        command "setCarpetBoost", [
+            [name: "enabled*", type: "ENUM", constraints: ["true", "false"]]
+        ]
+        command "setCleanCarpetsFirst", [
+            [name: "enabled*", type: "ENUM", constraints: ["true", "false"]]
+        ]
+        command "setCustomizedCleaning", [
+            [name: "enabled*", type: "ENUM", constraints: ["true", "false"]]
+        ]
+        command "setObstacleAvoidance", [
+            [name: "enabled*", type: "ENUM", constraints: ["true", "false"]]
+        ]
+        command "setResumeCleaning", [
+            [name: "enabled*", type: "ENUM", constraints: ["true", "false"]]
+        ]
         command "setWetnessLevel", [
             [name: "level*", type: "NUMBER", description: "Mop wetness level (1-32, for supported models)"]
         ]
 
+        // Base station & mopping commands
         command "startAutoEmpty"
         command "startWashing"
         command "pauseWashing"
         command "startDrying"
         command "stopDrying"
+        command "startDustBagDrying"
+        command "stopDustBagDrying"
 
+        command "setMopWashLevel", [
+            [name: "level*", type: "ENUM", constraints: ["Water Saving", "Daily", "Deep"]]
+        ]
+        command "setWaterTemperature", [
+            [name: "temperature*", type: "ENUM", constraints: ["Normal", "Mild", "Warm", "Hot", "Max"]]
+        ]
+        command "setAutoDrying", [
+            [name: "enabled*", type: "ENUM", constraints: ["true", "false"]]
+        ]
+        command "setDryingTime", [
+            [name: "hours*", type: "NUMBER", description: "Mop drying duration in hours (2-4)"]
+        ]
+        command "setAutoDustCollecting", [
+            [name: "enabled*", type: "ENUM", constraints: ["true", "false"]]
+        ]
+        command "setAutoEmptyFrequency", [
+            [name: "frequency*", type: "NUMBER", description: "Auto-empty every N cleanings (1-3)"]
+        ]
+        command "setAutoAddDetergent", [
+            [name: "enabled*", type: "ENUM", constraints: ["true", "false"]]
+        ]
+        command "setMopExtend", [
+            [name: "enabled*", type: "ENUM", constraints: ["true", "false"]]
+        ]
+        command "setSideReach", [
+            [name: "enabled*", type: "ENUM", constraints: ["true", "false"]]
+        ]
+
+        // Device & DND commands
         command "setDnd", [
             [name: "enabled*", type: "ENUM", constraints: ["true", "false"]]
+        ]
+        command "setDndTime", [
+            [name: "startTime*", type: "STRING", description: "Start time HH:MM (e.g. 22:00)"],
+            [name: "endTime*", type: "STRING", description: "End time HH:MM (e.g. 08:00)"]
         ]
         command "setChildLock", [
             [name: "enabled*", type: "ENUM", constraints: ["true", "false"]]
@@ -529,6 +735,54 @@ void locate() {
     callAction(7, 1)
 }
 
+void clearWarning() {
+    Integer errCode = (device.currentValue("errorCode") ?: 0) as Integer
+    if (errCode <= 0) {
+        logInfo "No active warning/error code to clear"
+        return
+    }
+    logInfo "Clearing warning/error code ${errCode}"
+    def res = callAction(4, 3, [[piid: 10, value: "[${errCode}]"]])
+    if (res != null) {
+        runIn(3, "refresh")
+    }
+}
+
+void runShortcut(String shortcutIdOrName) {
+    if (!shortcutIdOrName?.trim()) {
+        logWarn "runShortcut called without shortcutIdOrName"
+        return
+    }
+
+    String input = shortcutIdOrName.trim()
+    Integer shortcutId = null
+
+    if (input.isInteger()) {
+        shortcutId = input.toInteger()
+    } else if (state.shortcuts instanceof Map) {
+        def entry = (state.shortcuts as Map).find { k, v -> v?.toString()?.equalsIgnoreCase(input) }
+        if (entry) {
+            shortcutId = entry.key.toString().toInteger()
+        }
+    }
+
+    if (shortcutId == null) {
+        logWarn "runShortcut: could not match '${input}' to a shortcut ID (known shortcuts: ${state.shortcuts})"
+        return
+    }
+
+    logInfo "Starting shortcut ${shortcutId} (${state.shortcuts?.get(shortcutId.toString()) ?: input})"
+    List<Map> actionIn = [
+        [piid: 1,  value: 25],                    // STATUS = SHORTCUT (25)
+        [piid: 10, value: shortcutId.toString()]  // CLEANING_PROPERTIES = shortcut ID
+    ]
+    def res = callAction(4, 1, actionIn)
+    if (res != null) {
+        sendEvent(name: "switch", value: "on")
+        runIn(4, "refresh")
+    }
+}
+
 void cleanRooms(String roomIds, BigDecimal repeats = 1, String suctionOverride = "", String waterOverride = "") {
     if (!roomIds?.trim()) {
         logWarn "cleanRooms called without roomIds"
@@ -602,6 +856,10 @@ void cleanZone(String coordinates, BigDecimal repeats = 1) {
     }
 }
 
+// ============================================================================
+// Cleaning & Carpet Setting Commands
+// ============================================================================
+
 void setSuctionLevel(String level) {
     Integer val = SUCTION_NAME_TO_LEVEL[level]
     if (val == null) {
@@ -611,6 +869,14 @@ void setSuctionLevel(String level) {
     logInfo "Setting suction level to ${level} (${val})"
     if (setProperty(4, 4, val) != null) {
         sendEvent(name: "suctionLevel", value: level)
+    }
+}
+
+void setMaxSuctionPower(String enabled) {
+    int val = (enabled == "true") ? 1 : 0
+    logInfo "Setting Max Suction Power (Max+) to ${val == 1}"
+    if (setAutoSwitchProperty("SuctionMax", val) != null) {
+        sendEvent(name: "maxSuctionPower", value: (val == 1).toString())
     }
 }
 
@@ -652,9 +918,8 @@ void setCleanGenius(String mode) {
         logWarn "Invalid CleanGenius setting: ${mode}"
         return
     }
-    String payload = JsonOutput.toJson([k: "SmartHost", v: val])
-    logInfo "Setting CleanGenius to ${mode} (${payload})"
-    if (setProperty(4, 50, payload) != null) {
+    logInfo "Setting CleanGenius to ${mode} (${val})"
+    if (setAutoSwitchProperty("SmartHost", val) != null) {
         sendEvent(name: "cleanGenius", value: mode)
     }
 }
@@ -671,6 +936,70 @@ void setCleanGeniusMode(String mode) {
     }
 }
 
+void setCleaningRoute(String route) {
+    Integer val = CLEANING_ROUTE_NAME_TO_CODE[route]
+    if (val == null) {
+        logWarn "Invalid cleaning route: ${route}"
+        return
+    }
+    logInfo "Setting cleaning route to ${route} (${val})"
+    if (setAutoSwitchProperty("CleanRoute", val) != null) {
+        sendEvent(name: "cleaningRoute", value: route)
+    }
+}
+
+void setCarpetCleaning(String mode) {
+    Integer val = CARPET_CLEANING_NAME_TO_CODE[mode]
+    if (val == null) {
+        logWarn "Invalid carpet cleaning mode: ${mode}"
+        return
+    }
+    logInfo "Setting carpet cleaning mode to ${mode} (${val})"
+    if (setProperty(4, 36, val) != null) {
+        sendEvent(name: "carpetCleaning", value: mode)
+    }
+}
+
+void setCarpetBoost(String enabled) {
+    boolean val = (enabled == "true")
+    logInfo "Setting Carpet Boost to ${val}"
+    if (setProperty(4, 12, val) != null) {
+        sendEvent(name: "carpetBoost", value: val.toString())
+    }
+}
+
+void setCleanCarpetsFirst(String enabled) {
+    int val = (enabled == "true") ? 1 : 0
+    logInfo "Setting Clean Carpets First to ${val == 1}"
+    if (setProperty(28, 2, val) != null) {
+        sendEvent(name: "cleanCarpetsFirst", value: (val == 1).toString())
+    }
+}
+
+void setCustomizedCleaning(String enabled) {
+    boolean val = (enabled == "true")
+    logInfo "Setting Customized Cleaning to ${val}"
+    if (setProperty(4, 26, val) != null) {
+        sendEvent(name: "customizedCleaning", value: val.toString())
+    }
+}
+
+void setObstacleAvoidance(String enabled) {
+    int val = (enabled == "true") ? 1 : 0
+    logInfo "Setting Obstacle Avoidance to ${val == 1}"
+    if (setProperty(4, 21, val) != null) {
+        sendEvent(name: "obstacleAvoidance", value: (val == 1).toString())
+    }
+}
+
+void setResumeCleaning(String enabled) {
+    boolean val = (enabled == "true")
+    logInfo "Setting Resume Cleaning to ${val}"
+    if (setProperty(4, 11, val) != null) {
+        sendEvent(name: "resumeCleaning", value: val.toString())
+    }
+}
+
 void setWetnessLevel(BigDecimal level) {
     int val = Math.max(1, Math.min(32, level.toInteger()))
     logInfo "Setting wetness level to ${val}"
@@ -678,6 +1007,10 @@ void setWetnessLevel(BigDecimal level) {
         sendEvent(name: "wetnessLevel", value: val)
     }
 }
+
+// ============================================================================
+// Base Station & Mopping Commands
+// ============================================================================
 
 void startAutoEmpty() {
     logInfo "Triggering auto-empty"
@@ -709,11 +1042,121 @@ void stopDrying() {
     runIn(3, "refresh")
 }
 
+void startDustBagDrying() {
+    logInfo "Starting dust bag drying"
+    callAction(4, 4, [[piid: 10, value: "14,1"]])
+    runIn(3, "refresh")
+}
+
+void stopDustBagDrying() {
+    logInfo "Stopping dust bag drying"
+    callAction(4, 4, [[piid: 10, value: "14,0"]])
+    runIn(3, "refresh")
+}
+
+void setMopWashLevel(String level) {
+    Integer val = MOP_WASH_LEVEL_NAME_TO_CODE[level]
+    if (val == null) {
+        logWarn "Invalid mop wash level: ${level}"
+        return
+    }
+    logInfo "Setting mop wash level to ${level} (${val})"
+    if (setProperty(4, 46, val) != null) {
+        sendEvent(name: "mopWashLevel", value: level)
+    }
+}
+
+void setWaterTemperature(String temperature) {
+    Integer val = WATER_TEMP_NAME_TO_CODE[temperature]
+    if (val == null) {
+        logWarn "Invalid water temperature: ${temperature}"
+        return
+    }
+    logInfo "Setting water temperature to ${temperature} (${val})"
+    if (setProperty(28, 8, val) != null) {
+        sendEvent(name: "waterTemperature", value: temperature)
+    }
+}
+
+void setAutoDrying(String enabled) {
+    int val = (enabled == "true") ? 1 : 0
+    logInfo "Setting Auto Drying to ${val == 1}"
+    if (setAutoSwitchProperty("AutoDry", val) != null) {
+        sendEvent(name: "autoDrying", value: (val == 1).toString())
+    }
+}
+
+void setDryingTime(BigDecimal hours) {
+    int val = Math.max(2, Math.min(4, hours.toInteger()))
+    logInfo "Setting drying time to ${val} hours"
+    if (setProperty(4, 40, val) != null) {
+        sendEvent(name: "dryingTime", value: val, unit: "h")
+    }
+}
+
+void setAutoDustCollecting(String enabled) {
+    int val = (enabled == "true") ? 1 : 0
+    logInfo "Setting Auto Dust Collecting to ${val == 1}"
+    if (setProperty(15, 1, val) != null) {
+        sendEvent(name: "autoDustCollecting", value: (val == 1).toString())
+    }
+}
+
+void setAutoEmptyFrequency(BigDecimal frequency) {
+    int val = Math.max(1, Math.min(3, frequency.toInteger()))
+    logInfo "Setting auto-empty frequency to every ${val} cleaning(s)"
+    if (setProperty(15, 2, val) != null) {
+        sendEvent(name: "autoEmptyFrequency", value: val)
+    }
+}
+
+void setAutoAddDetergent(String enabled) {
+    int val = (enabled == "true") ? 1 : 0
+    logInfo "Setting Auto Add Detergent to ${val == 1}"
+    if (setProperty(4, 37, val) != null) {
+        sendEvent(name: "autoAddDetergent", value: (val == 1).toString())
+    }
+}
+
+void setMopExtend(String enabled) {
+    int val = (enabled == "true") ? 1 : 0
+    logInfo "Setting MopExtend to ${val == 1}"
+    if (setAutoSwitchProperty("MopExtrSwitch", val) != null) {
+        sendEvent(name: "mopExtend", value: (val == 1).toString())
+    }
+}
+
+void setSideReach(String enabled) {
+    int val = (enabled == "true") ? 1 : 0
+    logInfo "Setting SideReach to ${val == 1}"
+    if (setAutoSwitchProperty("SbrushExtrSwitch", val) != null) {
+        sendEvent(name: "sideReach", value: (val == 1).toString())
+    }
+}
+
+// ============================================================================
+// Device & DND Commands
+// ============================================================================
+
 void setDnd(String enabled) {
     boolean val = (enabled == "true")
     logInfo "Setting Do Not Disturb to ${val}"
     if (setProperty(5, 1, val) != null) {
         sendEvent(name: "dndEnabled", value: val.toString())
+    }
+}
+
+void setDndTime(String startTime, String endTime) {
+    if (!startTime?.matches(/^\d{2}:\d{2}$/) || !endTime?.matches(/^\d{2}:\d{2}$/)) {
+        logWarn "setDndTime requires HH:MM format (e.g. '22:00', '08:00')"
+        return
+    }
+    logInfo "Setting DND window to ${startTime} - ${endTime}"
+    if (setProperty(5, 2, startTime) != null) {
+        sendEvent(name: "dndStart", value: startTime)
+    }
+    if (setProperty(5, 3, endTime) != null) {
+        sendEvent(name: "dndEnd", value: endTime)
     }
 }
 
@@ -843,6 +1286,15 @@ private void applyProperty(Integer siid, Integer piid, def val) {
             String ts = TASK_STATUS_MAP[val as Integer] ?: "unknown_${val}"
             sendEvent(name: "taskStatus", value: ts)
             break
+        case "4.11": // RESUME_CLEANING
+            sendEvent(name: "resumeCleaning", value: asBoolStr(val))
+            break
+        case "4.12": // CARPET_BOOST
+            sendEvent(name: "carpetBoost", value: asBoolStr(val))
+            break
+        case "4.21": // OBSTACLE_AVOIDANCE
+            sendEvent(name: "obstacleAvoidance", value: asBoolStr(val))
+            break
         case "4.23": // CLEANING_MODE
             int rawVal = val as Integer
             state.rawCleaningMode = rawVal
@@ -856,17 +1308,46 @@ private void applyProperty(Integer siid, Integer piid, def val) {
             String sw = SELF_WASH_STATUS_MAP[val as Integer] ?: "unknown_${val}"
             sendEvent(name: "selfWashBaseStatus", value: sw)
             break
-        case "4.27": // CHILD_LOCK
-            sendEvent(name: "childLock", value: (val == true || val == 1).toString())
+        case "4.26": // CUSTOMIZED_CLEANING
+            sendEvent(name: "customizedCleaning", value: asBoolStr(val))
             break
-        case "4.50": // AUTO_SWITCH_SETTINGS (JSON list or object containing SmartHost / CleanGenius)
+        case "4.27": // CHILD_LOCK
+            sendEvent(name: "childLock", value: asBoolStr(val))
+            break
+        case "4.36": // CARPET_CLEANING
+            String cc = CARPET_CLEANING_TO_NAME[val as Integer] ?: "unknown_${val}"
+            sendEvent(name: "carpetCleaning", value: cc)
+            break
+        case "4.37": // AUTO_ADD_DETERGENT
+            sendEvent(name: "autoAddDetergent", value: asBoolStr(val))
+            break
+        case "4.40": // DRYING_TIME
+            sendEvent(name: "dryingTime", value: val as Integer, unit: "h")
+            break
+        case "4.46": // MOP_WASH_LEVEL
+            String mwl = MOP_WASH_LEVEL_TO_NAME[val as Integer] ?: val.toString()
+            sendEvent(name: "mopWashLevel", value: mwl)
+            break
+        case "4.48": // SHORTCUTS
+            parseShortcuts(val)
+            break
+        case "4.50": // AUTO_SWITCH_SETTINGS
             parseAutoSwitchSettings(val)
             break
         case "4.63": // CLEANING_PROGRESS
             sendEvent(name: "cleaningProgress", value: val as Integer, unit: "%")
             break
+        case "4.64": // DRYING_PROGRESS
+            sendEvent(name: "dryingProgress", value: val as Integer, unit: "%")
+            break
         case "5.1": // DND
-            sendEvent(name: "dndEnabled", value: (val == true || val == 1).toString())
+            sendEvent(name: "dndEnabled", value: asBoolStr(val))
+            break
+        case "5.2": // DND_START
+            sendEvent(name: "dndStart", value: val.toString())
+            break
+        case "5.3": // DND_END
+            sendEvent(name: "dndEnd", value: val.toString())
             break
         case "7.1": // VOLUME
             sendEvent(name: "volume", value: val as Integer, unit: "%")
@@ -898,6 +1379,12 @@ private void applyProperty(Integer siid, Integer piid, def val) {
         case "12.4": // TOTAL_CLEANED_AREA
             sendEvent(name: "totalCleanedArea", value: val as Integer, unit: "m²")
             break
+        case "15.1": // AUTO_DUST_COLLECTING
+            sendEvent(name: "autoDustCollecting", value: asBoolStr(val))
+            break
+        case "15.2": // AUTO_EMPTY_FREQUENCY
+            sendEvent(name: "autoEmptyFrequency", value: val as Integer)
+            break
         case "15.5": // AUTO_EMPTY_STATUS
             String ae = AUTO_EMPTY_STATUS_MAP[val as Integer] ?: "unknown_${val}"
             sendEvent(name: "autoEmptyStatus", value: ae)
@@ -915,24 +1402,71 @@ private void applyProperty(Integer siid, Integer piid, def val) {
             sendEvent(name: "detergentLeft", value: val as Integer, unit: "%")
             break
         case "27.1": // CLEAN_WATER_TANK_STATUS
-            sendEvent(name: "cleanWaterTankStatus", value: val as Integer)
+            String cwt = CLEAN_WATER_TANK_STATUS_MAP[val as Integer] ?: "unknown_${val}"
+            sendEvent(name: "cleanWaterTankStatus", value: cwt)
             break
         case "27.2": // DIRTY_WATER_TANK_STATUS
-            sendEvent(name: "dirtyWaterTankStatus", value: val as Integer)
+            String dwt = DIRTY_WATER_TANK_STATUS_MAP[val as Integer] ?: "unknown_${val}"
+            sendEvent(name: "dirtyWaterTankStatus", value: dwt)
             break
         case "27.3": // DUST_BAG_STATUS
-            sendEvent(name: "dustBagStatus", value: val as Integer)
+            String db = DUST_BAG_STATUS_MAP[val as Integer] ?: "unknown_${val}"
+            sendEvent(name: "dustBagStatus", value: db)
             break
         case "27.4": // DETERGENT_STATUS
-            sendEvent(name: "detergentStatus", value: val as Integer)
+            String det = DETERGENT_STATUS_MAP[val as Integer] ?: "unknown_${val}"
+            sendEvent(name: "detergentStatus", value: det)
+            break
+        case "27.18": // DUST_BAG_DRYING_STATUS
+            String dbd = DUST_BAG_DRYING_STATUS_MAP[val as Integer] ?: "unknown_${val}"
+            sendEvent(name: "dustBagDryingStatus", value: dbd)
             break
         case "28.1": // WETNESS_LEVEL
             sendEvent(name: "wetnessLevel", value: val as Integer)
+            break
+        case "28.2": // CLEAN_CARPETS_FIRST
+            sendEvent(name: "cleanCarpetsFirst", value: asBoolStr(val))
             break
         case "28.5": // CLEANGENIUS_MODE
             String cgm = CLEANGENIUS_MODE_TO_NAME[val as Integer] ?: val.toString()
             sendEvent(name: "cleanGeniusMode", value: cgm)
             break
+        case "28.8": // WATER_TEMPERATURE
+            String wt = WATER_TEMP_TO_NAME[val as Integer] ?: val.toString()
+            sendEvent(name: "waterTemperature", value: wt)
+            break
+    }
+}
+
+private void parseShortcuts(def val) {
+    if (!(val instanceof String) || val.trim().length() <= 2) {
+        state.shortcuts = [:]
+        sendEvent(name: "shortcuts", value: "none")
+        return
+    }
+    try {
+        def parsed = new JsonSlurper().parseText(val)
+        if (!(parsed instanceof List)) return
+        Map<String, String> scMap = [:]
+        List<String> summary = []
+        parsed.each { item ->
+            if (!(item instanceof Map) || item.id == null) return
+            String idStr = item.id.toString()
+            String name = idStr
+            if (item.name instanceof String && item.name.length() > 0) {
+                try {
+                    name = new String(item.name.decodeBase64(), "UTF-8")
+                } catch (Exception ignored) {
+                    name = item.name
+                }
+            }
+            scMap[idStr] = name
+            summary << "${idStr}: ${name}"
+        }
+        state.shortcuts = scMap
+        sendEvent(name: "shortcuts", value: summary ? summary.join(", ") : "none")
+    } catch (Exception e) {
+        logDebug "Failed to parse SHORTCUTS: ${e.message}"
     }
 }
 
@@ -955,6 +1489,23 @@ private void parseAutoSwitchSettings(def val) {
             Integer cgVal = settings["SmartHost"] as Integer
             String cgName = CLEANGENIUS_TO_NAME[cgVal] ?: "unknown_${cgVal}"
             sendEvent(name: "cleanGenius", value: cgName)
+        }
+        if (settings.containsKey("CleanRoute") && settings["CleanRoute"] != null) {
+            Integer crVal = settings["CleanRoute"] as Integer
+            String crName = CLEANING_ROUTE_TO_NAME[crVal] ?: "unknown_${crVal}"
+            sendEvent(name: "cleaningRoute", value: crName)
+        }
+        if (settings.containsKey("SuctionMax") && settings["SuctionMax"] != null) {
+            sendEvent(name: "maxSuctionPower", value: asBoolStr(settings["SuctionMax"]))
+        }
+        if (settings.containsKey("AutoDry") && settings["AutoDry"] != null) {
+            sendEvent(name: "autoDrying", value: asBoolStr(settings["AutoDry"]))
+        }
+        if (settings.containsKey("MopExtrSwitch") && settings["MopExtrSwitch"] != null) {
+            sendEvent(name: "mopExtend", value: asBoolStr(settings["MopExtrSwitch"]))
+        }
+        if (settings.containsKey("SbrushExtrSwitch") && settings["SbrushExtrSwitch"] != null) {
+            sendEvent(name: "sideReach", value: asBoolStr(settings["SbrushExtrSwitch"]))
         }
     } catch (Exception e) {
         logDebug "Failed to parse AUTO_SWITCH_SETTINGS: ${e.message}"
@@ -1102,6 +1653,11 @@ private def setProperty(Integer siid, Integer piid, def value) {
     return parent.sendDeviceCommand(did, bindDomain, "set_properties", params)
 }
 
+private def setAutoSwitchProperty(String key, Integer value) {
+    String payload = JsonOutput.toJson([k: key, v: value])
+    return setProperty(4, 50, payload)
+}
+
 private def callAction(Integer siid, Integer aiid, List<Map> inParams = []) {
     String did = getDataValue("did")
     String bindDomain = getDataValue("bindDomain")
@@ -1126,6 +1682,10 @@ private int getCurrentSuctionInt() {
 private int getCurrentWaterInt() {
     String cur = device.currentValue("waterVolume")
     return WATER_NAME_TO_VOLUME[cur] != null ? WATER_NAME_TO_VOLUME[cur] : 2
+}
+
+private String asBoolStr(def val) {
+    return (val == true || val == 1 || val?.toString() == "1" || val?.toString()?.equalsIgnoreCase("true")).toString()
 }
 
 // ============================================================================
