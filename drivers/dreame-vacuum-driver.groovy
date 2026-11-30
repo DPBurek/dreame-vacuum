@@ -14,7 +14,7 @@ import groovy.json.JsonOutput
 import groovy.json.JsonSlurper
 import groovy.transform.Field
 
-@Field static final String DRIVER_VERSION = "1.0.1"
+@Field static final String DRIVER_VERSION = "1.0.2"
 
 // ============================================================================
 // MIoT SIID / PIID / AIID Constants (from dreame/types.py)
@@ -58,11 +58,13 @@ import groovy.transform.Field
     [key: "mopPadLeft",             siid: 18, piid: 1],
     [key: "silverIonLeft",          siid: 19, piid: 2],
     [key: "detergentLeft",          siid: 20, piid: 1],
-    // Station tank / bag status
+    // Station tank / bag status & CleanGenius
     [key: "cleanWaterTankStatus",   siid: 27, piid: 1],
     [key: "dirtyWaterTankStatus",   siid: 27, piid: 2],
     [key: "dustBagStatus",          siid: 27, piid: 3],
-    [key: "detergentStatus",        siid: 27, piid: 4]
+    [key: "detergentStatus",        siid: 27, piid: 4],
+    [key: "cleanGeniusMode",        siid: 28, piid: 5],
+    [key: "autoSwitchSettings",     siid: 4,  piid: 50]
 ]
 
 @Field static final Map<Integer, String> STATE_MAP = [
@@ -209,6 +211,28 @@ import groovy.transform.Field
     "Mopping after Sweeping": 3
 ]
 
+@Field static final Map<Integer, String> CLEANGENIUS_TO_NAME = [
+    0: "Off",
+    1: "Routine Cleaning",
+    2: "Deep Cleaning"
+]
+
+@Field static final Map<String, Integer> CLEANGENIUS_NAME_TO_CODE = [
+    "Off"             : 0,
+    "Routine Cleaning": 1,
+    "Deep Cleaning"   : 2
+]
+
+@Field static final Map<Integer, String> CLEANGENIUS_MODE_TO_NAME = [
+    2: "Vacuum and Mop",
+    3: "Mop after Vacuum"
+]
+
+@Field static final Map<String, Integer> CLEANGENIUS_MODE_NAME_TO_CODE = [
+    "Vacuum and Mop"  : 2,
+    "Mop after Vacuum": 3
+]
+
 @Field static final Map<Integer, String> SELF_WASH_STATUS_MAP = [
     0: "idle",
     1: "washing",
@@ -315,6 +339,8 @@ metadata {
         attribute "suctionLevel", "string"
         attribute "waterVolume", "string"
         attribute "cleaningMode", "string"
+        attribute "cleanGenius", "string"
+        attribute "cleanGeniusMode", "string"
         attribute "wetnessLevel", "number"
         attribute "selfWashBaseStatus", "string"
         attribute "autoEmptyStatus", "string"
@@ -369,6 +395,12 @@ metadata {
         ]
         command "setCleaningMode", [
             [name: "mode*", type: "ENUM", constraints: ["Sweeping", "Mopping", "Sweeping and Mopping", "Mopping after Sweeping"]]
+        ]
+        command "setCleanGenius", [
+            [name: "mode*", type: "ENUM", constraints: ["Off", "Routine Cleaning", "Deep Cleaning"]]
+        ]
+        command "setCleanGeniusMode", [
+            [name: "mode*", type: "ENUM", constraints: ["Vacuum and Mop", "Mop after Vacuum"]]
         ]
         command "setWetnessLevel", [
             [name: "level*", type: "NUMBER", description: "Mop wetness level (1-32, for supported models)"]
@@ -614,6 +646,31 @@ void setCleaningMode(String mode) {
     }
 }
 
+void setCleanGenius(String mode) {
+    Integer val = CLEANGENIUS_NAME_TO_CODE[mode]
+    if (val == null) {
+        logWarn "Invalid CleanGenius setting: ${mode}"
+        return
+    }
+    String payload = JsonOutput.toJson([k: "SmartHost", v: val])
+    logInfo "Setting CleanGenius to ${mode} (${payload})"
+    if (setProperty(4, 50, payload) != null) {
+        sendEvent(name: "cleanGenius", value: mode)
+    }
+}
+
+void setCleanGeniusMode(String mode) {
+    Integer val = CLEANGENIUS_MODE_NAME_TO_CODE[mode]
+    if (val == null) {
+        logWarn "Invalid CleanGenius mode: ${mode}"
+        return
+    }
+    logInfo "Setting CleanGenius mode to ${mode} (${val})"
+    if (setProperty(28, 5, val) != null) {
+        sendEvent(name: "cleanGeniusMode", value: mode)
+    }
+}
+
 void setWetnessLevel(BigDecimal level) {
     int val = Math.max(1, Math.min(32, level.toInteger()))
     logInfo "Setting wetness level to ${val}"
@@ -802,6 +859,9 @@ private void applyProperty(Integer siid, Integer piid, def val) {
         case "4.27": // CHILD_LOCK
             sendEvent(name: "childLock", value: (val == true || val == 1).toString())
             break
+        case "4.50": // AUTO_SWITCH_SETTINGS (JSON list or object containing SmartHost / CleanGenius)
+            parseAutoSwitchSettings(val)
+            break
         case "4.63": // CLEANING_PROGRESS
             sendEvent(name: "cleaningProgress", value: val as Integer, unit: "%")
             break
@@ -869,6 +929,35 @@ private void applyProperty(Integer siid, Integer piid, def val) {
         case "28.1": // WETNESS_LEVEL
             sendEvent(name: "wetnessLevel", value: val as Integer)
             break
+        case "28.5": // CLEANGENIUS_MODE
+            String cgm = CLEANGENIUS_MODE_TO_NAME[val as Integer] ?: val.toString()
+            sendEvent(name: "cleanGeniusMode", value: cgm)
+            break
+    }
+}
+
+private void parseAutoSwitchSettings(def val) {
+    if (!(val instanceof String) || val.length() <= 2) return
+    try {
+        def parsed = new JsonSlurper().parseText(val)
+        Map settings = [:]
+        if (parsed instanceof List) {
+            parsed.each { item ->
+                if (item instanceof Map && item.k != null) {
+                    settings[item.k.toString()] = item.v
+                }
+            }
+        } else if (parsed instanceof Map && parsed.k != null) {
+            settings[parsed.k.toString()] = parsed.v
+        }
+
+        if (settings.containsKey("SmartHost") && settings["SmartHost"] != null) {
+            Integer cgVal = settings["SmartHost"] as Integer
+            String cgName = CLEANGENIUS_TO_NAME[cgVal] ?: "unknown_${cgVal}"
+            sendEvent(name: "cleanGenius", value: cgName)
+        }
+    } catch (Exception e) {
+        logDebug "Failed to parse AUTO_SWITCH_SETTINGS: ${e.message}"
     }
 }
 
