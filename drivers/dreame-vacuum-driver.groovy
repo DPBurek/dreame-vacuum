@@ -14,7 +14,7 @@ import groovy.json.JsonOutput
 import groovy.json.JsonSlurper
 import groovy.transform.Field
 
-@Field static final String DRIVER_VERSION = "1.0.0"
+@Field static final String DRIVER_VERSION = "1.0.1"
 
 // ============================================================================
 // MIoT SIID / PIID / AIID Constants (from dreame/types.py)
@@ -179,14 +179,30 @@ import groovy.transform.Field
     "High"  : 3
 ]
 
-@Field static final Map<Integer, String> CLEANING_MODE_TO_NAME = [
+// Modern mop-lifting / self-wash models (0 = Sweeping & Mopping, 2 = Sweeping)
+@Field static final Map<Integer, String> CLEANING_MODE_LIFTING_TO_NAME = [
+    0: "Sweeping and Mopping",
+    1: "Mopping",
+    2: "Sweeping",
+    3: "Mopping after Sweeping"
+]
+
+@Field static final Map<String, Integer> CLEANING_NAME_TO_MODE_LIFTING = [
+    "Sweeping and Mopping"  : 0,
+    "Mopping"               : 1,
+    "Sweeping"              : 2,
+    "Mopping after Sweeping": 3
+]
+
+// Legacy non-mop-lifting models (0 = Sweeping, 2 = Sweeping & Mopping)
+@Field static final Map<Integer, String> CLEANING_MODE_LEGACY_TO_NAME = [
     0: "Sweeping",
     1: "Mopping",
     2: "Sweeping and Mopping",
     3: "Mopping after Sweeping"
 ]
 
-@Field static final Map<String, Integer> CLEANING_NAME_TO_MODE = [
+@Field static final Map<String, Integer> CLEANING_NAME_TO_MODE_LEGACY = [
     "Sweeping"              : 0,
     "Mopping"               : 1,
     "Sweeping and Mopping"  : 2,
@@ -382,6 +398,7 @@ metadata {
     }
 
     preferences {
+        input name: "mopPadLifting", type: "bool", title: "Mop Pad Lifting Model (Modern Dreame)", defaultValue: true, description: "Keep enabled for modern Dreame models (e.g. L10s, L20, L40, X30, X40, X50) where mode 0 = Sweeping & Mopping and mode 2 = Sweeping. Disable only for older models without mop lifting."
         input name: "consumableLowThreshold", type: "number", title: "Consumable Low Warning Threshold (%)", defaultValue: 10, range: "1..50"
         input name: "debugLogging", type: "bool", title: "Enable Debug Logging", defaultValue: false
         input name: "infoLogging", type: "bool", title: "Enable Description Text Logging", defaultValue: true
@@ -578,13 +595,21 @@ void setWaterVolume(String volume) {
 }
 
 void setCleaningMode(String mode) {
-    Integer val = CLEANING_NAME_TO_MODE[mode]
-    if (val == null) {
+    boolean lifting = (mopPadLifting != false)
+    Map<String, Integer> modeMap = lifting ? CLEANING_NAME_TO_MODE_LIFTING : CLEANING_NAME_TO_MODE_LEGACY
+    Integer modeCode = modeMap[mode]
+    if (modeCode == null) {
         logWarn "Invalid cleaning mode: ${mode}"
         return
     }
-    logInfo "Setting cleaning mode to ${mode} (${val})"
-    if (setProperty(4, 23, val) != null) {
+    int sendVal = modeCode
+    if (state.rawCleaningMode != null && (state.rawCleaningMode as Integer) > 3) {
+        // Preserve packed self-clean frequency and mop humidity bytes on self-wash-base models
+        sendVal = ((state.rawCleaningMode as Integer) & ~0x03) | modeCode
+    }
+    logInfo "Setting cleaning mode to ${mode} (raw=${sendVal})"
+    if (setProperty(4, 23, sendVal) != null) {
+        state.rawCleaningMode = sendVal
         sendEvent(name: "cleaningMode", value: mode)
     }
 }
@@ -762,7 +787,12 @@ private void applyProperty(Integer siid, Integer piid, def val) {
             sendEvent(name: "taskStatus", value: ts)
             break
         case "4.23": // CLEANING_MODE
-            String cm = CLEANING_MODE_TO_NAME[val as Integer] ?: val.toString()
+            int rawVal = val as Integer
+            state.rawCleaningMode = rawVal
+            int modeCode = (rawVal > 3) ? (rawVal & 0x03) : rawVal
+            boolean lifting = (mopPadLifting != false)
+            Map<Integer, String> modeMap = lifting ? CLEANING_MODE_LIFTING_TO_NAME : CLEANING_MODE_LEGACY_TO_NAME
+            String cm = modeMap[modeCode] ?: val.toString()
             sendEvent(name: "cleaningMode", value: cm)
             break
         case "4.25": // SELF_WASH_BASE_STATUS

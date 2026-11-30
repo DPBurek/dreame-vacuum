@@ -1,11 +1,11 @@
 {
   "packageName": "Dreamehome Vacuum Integration",
   "author": "DPBurek",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "minimumHEVersion": "2.3.0",
-  "dateReleased": "2026-11-18",
+  "dateReleased": "2026-11-30",
   "documentationLink": "https://github.com/DPBurek/dreame-vacuum/blob/master/README.md",
-  "releaseNotes": "Initial Hubitat Elevation Groovy port of Tasshack/dreame-vacuum supporting Dreamehome, MovaHome, and Trouver Cloud (HTTPS + MQTT).",
+  "releaseNotes": "Fix cleaningMode mapping (0=Sweeping & Mopping, 2=Sweeping) for mop-lifting models and preserve packed self-wash-base group bytes on property 4.23.",
   "apps": [
     {
       "id": "a7f3c8e1-4b2d-4e91-8f5a-1c3d5e7f9a01",
